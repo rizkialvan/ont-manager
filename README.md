@@ -62,17 +62,15 @@ setiap parameter yang ditulis divalidasi terhadap kemampuan perangkat yang seben
 
 ## Arsitektur
 
-```
-browser ──HTTP──► web (Fastify: SPA + REST API) ──┐
-                                                  ├──► PostgreSQL 16
-worker (inventory · task pipeline · traffic) ─────┘
-     │
-     ├──► GenieACS NBI :7557   (baca parameter, task CWMP)
-     └──► MikroTik API :8728   (counter PPPoE, telemetri)
-```
+![Alur data ONT Manager — operator → web/worker → PostgreSQL, dengan GenieACS dan MikroTik sebagai sumber data](docs/diagrams/flow.png)
 
-Hanya port web (`APP_PORT`, default `3005`) yang dipublikasikan. Database dan GenieACS NBI tetap di
-jaringan internal. Detail alur data dan keputusan desain ada di `ARCHITECTURE.md`.
+Operator hanya berbicara ke `web`. Semua state (inventaris, snapshot client, queue task, audit) tinggal di
+PostgreSQL; proses `worker` yang menarik data dari GenieACS dan MikroTik lalu menulisnya ke database,
+sementara `web` membaca database dan mem-poll MikroTik hanya untuk trafik realtime.
+
+Hanya port web (`APP_PORT`, default `3005`) yang dipublikasikan. Database, GenieACS NBI, dan RouterOS API
+tetap di jaringan internal. Detail alur data dan keputusan desain ada di `ARCHITECTURE.md`; sumber diagram
+(HTML + SVG inline, bisa diedit ulang) di `docs/diagrams/flow.html`.
 
 ## Struktur repo
 
@@ -82,6 +80,7 @@ web/                 SPA React + Vite + Tailwind
 tests/               Vitest: unit, adapter, security, scope, task lifecycle (mock ACS & RouterOS)
 data/oui-vendors.json  Database OUI IEEE MA-L untuk identifikasi vendor client
 docs/                Dokumentasi instalasi, konfigurasi, API, testing, backup, capability map
+docs/diagrams/       Sumber diagram alur (flow.html) + render PNG untuk README
 scripts/             backup.sh · restore.sh · healthcheck.sh
 Dockerfile           Multi-stage: build web → bundle server → runtime non-root
 docker-compose.yml   web + worker + db, network internal, mem_limit per service
