@@ -1,0 +1,83 @@
+name: ont-manager
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ont-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ontmanager}
+      POSTGRES_USER: ${POSTGRES_USER:-ont}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
+      TZ: ${TZ:-Asia/Jakarta}
+    volumes:
+      - ont-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ont} -d ${POSTGRES_DB:-ontmanager}"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    networks: [internal]
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ont-manager:latest
+    container_name: ont-web
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 8080
+    ports:
+      - "${APP_PORT:-3005}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    networks: [internal]
+
+  worker:
+    image: ont-manager:latest
+    container_name: ont-worker
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+    command: ["node", "dist/worker.js"]
+    # The image healthcheck probes HTTP; the worker has no HTTP server.
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+      web:
+        condition: service_started
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    networks: [internal]
+
+volumes:
+  ont-db:
+    name: ont-manager-db
+
+networks:
+  internal:
+    name: ont-manager-internal
